@@ -16,7 +16,7 @@ namespace Unity.MLAgents.Sensors
     /// Internally, a circular buffer of arrays is used. The m_CurrentIndex represents the most recent observation.
     /// Currently, observations are stacked on the last dimension.
     /// </summary>
-    public class StackingSensor : ISensor, IBuiltInSensor
+    public class StackingSensor : ISensor, IBuiltInSensor, IDisposable
     {
         /// <summary>
         /// The wrapped sensor.
@@ -84,7 +84,18 @@ namespace Unity.MLAgents.Sensors
             if (m_WrappedSensor.GetCompressionSpec().SensorCompressionType != SensorCompressionType.None)
             {
                 m_StackedCompressedObservations = new byte[numStackedObservations][];
-                m_EmptyCompressedObservation = CreateEmptyPNG();
+
+                var numEmptyPNGs = (m_WrappedSpec.Shape[0] + 2) / 3;
+                // Generate Single Empty PNG
+                byte[] singleEmptyPNG = CreateEmptyPNG();
+                List<byte> emptyCompressedObservationList = new List<byte>();
+                // Combine Multiple Empty PNGs for channels more than 3
+                for (int i = 0; i < numEmptyPNGs; i++)
+                {
+                    emptyCompressedObservationList.AddRange(singleEmptyPNG);
+                }
+                m_EmptyCompressedObservation = emptyCompressedObservationList.ToArray();
+
                 for (var i = 0; i < numStackedObservations; i++)
                 {
                     m_StackedCompressedObservations[i] = m_EmptyCompressedObservation;
@@ -291,6 +302,14 @@ namespace Unity.MLAgents.Sensors
                 }
             }
             return compressionMapping;
+        }
+
+        /// <summary>
+        /// Disposes the wrapped sensor, which the StackingSensor takes ownership of.
+        /// </summary>
+        public void Dispose()
+        {
+            (m_WrappedSensor as IDisposable)?.Dispose();
         }
 
         /// <inheritdoc/>
